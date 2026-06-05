@@ -146,8 +146,11 @@ static int check_ans(void) {
     return ok;
 }
 
-static void initialize(void) {
-    srand(g_succ_seed >= 0 ? (unsigned)g_succ_seed : (unsigned)time(NULL));
+static void initialize(int attempt) {
+    if (g_succ_seed >= 0)
+        srand((unsigned)g_succ_seed);
+    else
+        srand((unsigned)time(NULL) + attempt * 131);
     for (int i = 0; i < g_neuron_count; i++) {
         g_nn[i].output = 0;
         g_nn[i].state  = rand() % BOARD_SIZE;
@@ -158,8 +161,9 @@ int solver_solve(void) {
     if (g_neuron_count == 0) return 0;
 
     g_succ_seed = -1;
+    int attempt = 0;
     while (1) {
-        initialize();
+        initialize(attempt++);
         int t = 0;
         while (1) {
             calc_next_state();
@@ -168,6 +172,7 @@ int solver_solve(void) {
                 solver_converged_iter = t;
                 if (check_ans()) {
                     g_succ_seed = (int)time(NULL);
+                    printf("Solved after %d restart(s).\n", attempt - 1);
                     return 1;
                 }
                 break;
