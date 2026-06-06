@@ -63,39 +63,44 @@ static void interactive_mode(int N, int start_x, int start_y, int show_both) {
 
     // 初始化棋盘
     printf("  [2/4] 初始化位棋盘...\n");
-    KnightBoard *board_h1b = board_create(N);
-    board_reset(board_h1b, start_x, start_y);
+    KnightBoard *board_h1b = NULL, *board_h2 = NULL;
 
-    KnightBoard *board_h2 = NULL;
-    if (show_both) {
+    if (show_both <= 1) { // H1b or both
+        board_h1b = board_create(N);
+        board_reset(board_h1b, start_x, start_y);
+    }
+    if (show_both >= 1) { // H2 or both
         board_h2 = board_create(N);
         board_reset(board_h2, start_x, start_y);
     }
 
     // 求解
     printf("  [3/4] 运行算法...\n");
-
-    printf("    → H1b (Warnsdorff 最少选项)...\n");
-    SolveStats stats_h1b = knight_solve_h1b(board_h1b, mt);
-
-    SolveStats stats_h2;
+    SolveStats stats_h1b, stats_h2;
+    memset(&stats_h1b, 0, sizeof(stats_h1b));
     memset(&stats_h2, 0, sizeof(stats_h2));
-    if (show_both) {
+
+    if (board_h1b) {
+        printf("    → H1b (Warnsdorff 最少选项)...\n");
+        stats_h1b = knight_solve_h1b(board_h1b, mt);
+    }
+    if (board_h2) {
         printf("    → H2  (Warnsdorff + 角落平局打破)...\n");
         stats_h2 = knight_solve_h2(board_h2, mt);
     }
 
     // 显示结果
     printf("  [4/4] 显示结果...\n");
-
-    if (show_both && board_h2) {
+    if (show_both == 1 && board_h1b && board_h2) {
         visual_compare(board_h1b, &stats_h1b, board_h2, &stats_h2, N);
-    } else {
+    } else if (board_h1b) {
         visual_print_board(board_h1b, &stats_h1b, "H1b - Warnsdorff 最少选项策略");
+    } else if (board_h2) {
+        visual_print_board(board_h2, &stats_h2, "H2 - Warnsdorff + 角落平局打破");
     }
 
     // 清理
-    board_free(board_h1b);
+    if (board_h1b) board_free(board_h1b);
     if (board_h2) board_free(board_h2);
     knight_cleanup(mt);
 
@@ -156,7 +161,7 @@ int main(int argc, char *argv[]) {
     int N = 8;
     int start_x = 0;
     int start_y = 0;
-    int show_both = 1;  // 默认显示两个算法
+    int show_both = 1;   // 0=solo-H1b, 1=both, 2=solo-H2
     int do_batch = 0;
     int batch_min = 5;
     int batch_max = 40;
@@ -176,8 +181,7 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "--h1b") == 0) {
             show_both = 0;
         } else if (strcmp(argv[i], "--h2") == 0) {
-            show_both = 0;
-            // TODO: 支持仅H2模式
+            show_both = 2;
         } else if (strcmp(argv[i], "--both") == 0) {
             show_both = 1;
         } else if (strcmp(argv[i], "--batch") == 0) {

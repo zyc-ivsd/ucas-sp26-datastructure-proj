@@ -1,179 +1,123 @@
 #include "bitboard.h"
 #include <stdlib.h>
 #include <string.h>
-#include <stdio.h>
 
 // ============================================================
 // 棋盘创建/释放
 // ============================================================
 KnightBoard* board_create(int N) {
-    if (N < MIN_BOARD_SIZE || N > MAX_BOARD_SIZE) {
-        return NULL;
-    }
-
-    KnightBoard *board = (KnightBoard*)malloc(sizeof(KnightBoard));
-    if (!board) return NULL;
-
-    board->N = N;
-    board->total_squares = N * N;
-    board->visited_rows = (uint64_t*)calloc(N, sizeof(uint64_t));
-    board->path = (int*)malloc(board->total_squares * sizeof(int));
-    board->step_at = (int*)malloc(board->total_squares * sizeof(int));
-
-    if (!board->visited_rows || !board->path || !board->step_at) {
-        board_free(board);
-        return NULL;
-    }
-
-    board_reset(board, 0, 0);
-    return board;
+    if (N < MIN_BOARD_SIZE || N > MAX_BOARD_SIZE) return NULL;
+    KnightBoard *b = (KnightBoard*)malloc(sizeof(KnightBoard));
+    if (!b) return NULL;
+    b->N = N;
+    b->total_squares = N * N;
+    b->visited_rows = (uint64_t*)calloc(N, sizeof(uint64_t));
+    b->path = (int*)malloc(b->total_squares * sizeof(int));
+    b->step_at = (int*)malloc(b->total_squares * sizeof(int));
+    if (!b->visited_rows || !b->path || !b->step_at) { board_free(b); return NULL; }
+    board_reset(b, 0, 0);
+    return b;
 }
 
-void board_free(KnightBoard *board) {
-    if (board) {
-        free(board->visited_rows);
-        free(board->path);
-        free(board->step_at);
-        free(board);
-    }
+void board_free(KnightBoard *b) {
+    if (b) { free(b->visited_rows); free(b->path); free(b->step_at); free(b); }
 }
 
-void board_reset(KnightBoard *board, int start_x, int start_y) {
-    int N = board->N;
-    // 清空visited_rows (借鉴Gomoku: 使用memset高效清零)
-    memset(board->visited_rows, 0, N * sizeof(uint64_t));
-    memset(board->step_at, -1, board->total_squares * sizeof(int));
-    memset(board->path, 0, board->total_squares * sizeof(int));
-
-    board->cur_x = start_x;
-    board->cur_y = start_y;
-    board->step = 0;
-    board->start_x = start_x;
-    board->start_y = start_y;
-
-    // 标记起始位置 (借鉴Gomoku: 位操作设置)
-    int pos = start_y * N + start_x;
-    board->visited_rows[start_y] |= (1ULL << start_x);
-    board->path[0] = pos;
-    board->step_at[pos] = 0;
+void board_reset(KnightBoard *b, int sx, int sy) {
+    int N = b->N;
+    memset(b->visited_rows, 0, N * sizeof(uint64_t));
+    memset(b->step_at, -1, b->total_squares * sizeof(int));
+    memset(b->path, 0, b->total_squares * sizeof(int));
+    b->cur_x = sx; b->cur_y = sy;
+    b->step = 0; b->start_x = sx; b->start_y = sy;
+    BB_SET(b, sy, sx);
+    b->path[0] = POS_IDX(sx, sy, N);
+    b->step_at[POS_IDX(sx, sy, N)] = 0;
 }
 
 // ============================================================
-// 走法操作 (借鉴Gomoku的aiMakeMove/aiUnmakeMove模式)
+// 兼容旧接口 — 内部调用宏版本
 // ============================================================
-void board_make_move(KnightBoard *board, int x, int y) {
-    board->step++;
-    int pos = y * board->N + x;
-    board->cur_x = x;
-    board->cur_y = y;
-    // 位操作设置visited位 (借鉴Gomoku: updateBitBoard)
-    board->visited_rows[y] |= (1ULL << x);
-    board->path[board->step] = pos;
-    board->step_at[pos] = board->step;
+void board_make_move(KnightBoard *b, int x, int y) {
+    BOARD_MAKE_MOVE(b, x, y);
 }
-
-void board_undo_move(KnightBoard *board, int x, int y, int prev_x, int prev_y) {
-    // 位操作清除visited位 (借鉴Gomoku: undoBitBoard)
-    board->visited_rows[y] &= ~(1ULL << x);
-    board->step_at[y * board->N + x] = -1;
-    board->step--;
-    board->cur_x = prev_x;
-    board->cur_y = prev_y;
+void board_undo_move(KnightBoard *b, int x, int y, int px, int py) {
+    BOARD_UNDO_MOVE(b, x, y, px, py);
 }
-
-// ============================================================
-// 生成候选走法 (借鉴Gomoku: generateMoves + sortMoves模式)
-//   使用__builtin_popcountll/ctzll加速
-// ============================================================
-int board_generate_moves(const KnightBoard *board, Candidate *candidates) {
-    int count = 0;
-    int cx = board->cur_x;
-    int cy = board->cur_y;
-    int N = board->N;
-
-    for (int i = 0; i < KNIGHT_MOVES; i++) {
-        int nx = cx + knight_dx[i];
-        int ny = cy + knight_dy[i];
-        if (board_is_valid_unvisited(board, nx, ny)) {
-            candidates[count].pos = ny * N + nx;
-            // 度数将在调用处填充 (避免重复计算board_get_degree的开销)
-            candidates[count].degree = 0;
-            candidates[count].corner_dist = 0;
-            count++;
-        }
-    }
+int board_generate_moves(const KnightBoard *b, Candidate *cands) {
+    int count;
+    BOARD_GEN_MOVES(b, cands, count);
     return count;
 }
 
 // ============================================================
 // 预计算走法表
-//   借鉴Gomoku的bit_move_set: 预计算所有位置的邻接信息
-//   这样运行时只需要查表，无需重复计算边界条件
+//   关键优化: 每个位置的邻居数据预拆分为 (row, mask)
+//   运行时 fast_degree 中无需 % 和 / 运算
 // ============================================================
 MoveTable* movetable_create(int N) {
     MoveTable *mt = (MoveTable*)malloc(sizeof(MoveTable));
     if (!mt) return NULL;
-
     mt->N = N;
     int total = N * N;
 
-    mt->neighbors = (int**)malloc(total * sizeof(int*));
     mt->neighbor_count = (int*)malloc(total * sizeof(int));
-    mt->corner_dist = (int*)malloc(total * sizeof(int));
+    mt->neighbor_mask  = (uint64_t**)malloc(total * sizeof(uint64_t*));
+    mt->neighbor_row   = (int**)malloc(total * sizeof(int*));
+    mt->corner_dist    = (int*)malloc(total * sizeof(int));
 
-    if (!mt->neighbors || !mt->neighbor_count || !mt->corner_dist) {
-        movetable_free(mt);
-        return NULL;
+    if (!mt->neighbor_count || !mt->neighbor_mask || !mt->neighbor_row || !mt->corner_dist) {
+        movetable_free(mt); return NULL;
     }
 
     for (int y = 0; y < N; y++) {
         for (int x = 0; x < N; x++) {
-            int pos = y * N + x;
+            int pos = POS_IDX(x, y, N);
 
-            // 计算角距离 (h2平局打破用)
-            int dist_x = (x < N - 1 - x) ? x : (N - 1 - x);
-            int dist_y = (y < N - 1 - y) ? y : (N - 1 - y);
-            mt->corner_dist[pos] = dist_x + dist_y;
+            // 角距离 (H2平局打破)
+            int dx = (x < N - 1 - x) ? x : (N - 1 - x);
+            int dy = (y < N - 1 - y) ? y : (N - 1 - y);
+            mt->corner_dist[pos] = dx + dy;
 
-            // 预计算此位置的所有合法邻接走法
+            // 统计合法邻居数
             int cnt = 0;
-            // 先统计数量
             for (int k = 0; k < KNIGHT_MOVES; k++) {
                 int nx = x + knight_dx[k];
                 int ny = y + knight_dy[k];
-                if ((unsigned int)nx < (unsigned int)N &&
-                    (unsigned int)ny < (unsigned int)N) {
-                    cnt++;
-                }
+                if (IN_BOUNDS(nx, ny, N)) cnt++;
             }
 
             mt->neighbor_count[pos] = cnt;
-            mt->neighbors[pos] = (int*)malloc(cnt * sizeof(int));
+            mt->neighbor_mask[pos]  = (uint64_t*)malloc(cnt * sizeof(uint64_t));
+            mt->neighbor_row[pos]   = (int*)malloc(cnt * sizeof(int));
 
-            // 填充邻接表
+            // 填充: 预拆分 (row, 1ULL<<col) 避免热路径中 % 和 /
             int idx = 0;
             for (int k = 0; k < KNIGHT_MOVES; k++) {
                 int nx = x + knight_dx[k];
                 int ny = y + knight_dy[k];
-                if ((unsigned int)nx < (unsigned int)N &&
-                    (unsigned int)ny < (unsigned int)N) {
-                    mt->neighbors[pos][idx++] = ny * N + nx;
+                if (IN_BOUNDS(nx, ny, N)) {
+                    mt->neighbor_row[pos][idx]  = ny;
+                    mt->neighbor_mask[pos][idx] = 1ULL << nx;
+                    idx++;
                 }
             }
         }
     }
-
     return mt;
 }
 
 void movetable_free(MoveTable *mt) {
     if (mt) {
-        if (mt->neighbors) {
+        if (mt->neighbor_mask) {
             int total = mt->N * mt->N;
-            for (int i = 0; i < total; i++) {
-                free(mt->neighbors[i]);
-            }
-            free(mt->neighbors);
+            for (int i = 0; i < total; i++) free(mt->neighbor_mask[i]);
+            free(mt->neighbor_mask);
+        }
+        if (mt->neighbor_row) {
+            int total = mt->N * mt->N;
+            for (int i = 0; i < total; i++) free(mt->neighbor_row[i]);
+            free(mt->neighbor_row);
         }
         free(mt->neighbor_count);
         free(mt->corner_dist);

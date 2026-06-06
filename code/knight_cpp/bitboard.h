@@ -3,54 +3,102 @@
 
 #include "types.h"
 
-// ============================================================
-// 函数声明
-// ============================================================
-
-// 初始化/释放棋盘
 KnightBoard* board_create(int N);
 void board_free(KnightBoard *board);
-
-// 重置棋盘到指定起始位置
 void board_reset(KnightBoard *board, int start_x, int start_y);
 
-// 走法操作 (借鉴Gomoku的make/undo模式)
-// 前进: 标记位置为已访问, 更新骑士位置
-void board_make_move(KnightBoard *board, int x, int y);
 
-// 撤销: 取消标记, 恢复之前状态
-// backup_mask: 用于备份visited_rows[y] (简化版undo, 备份整个行)
-void board_undo_move(KnightBoard *board, int x, int y, int prev_x, int prev_y);
+// 走法操作优化 — 宏展开避免函数调用开销
 
-// 快速检查: (x,y)是否在棋盘内且未访问?
-static inline int board_is_valid_unvisited(const KnightBoard *board, int x, int y) {
-    // 借鉴Gomoku: 位运算边界检查+visited检查
-    return (unsigned int)x < (unsigned int)board->N &&
-           (unsigned int)y < (unsigned int)board->N &&
-           !((board->visited_rows[y] >> x) & 1ULL);
-}
 
-// 生成候选走法到candidates数组
-// 返回候选数量
+// 前进: 标记位置, 更新路径
+#define BOARD_MAKE_MOVE(b, x, y) do { \
+    int _pos = POS_IDX(x, y, (b)->N); \
+    (b)->step++; \
+    (b)->cur_x = (x); \
+    (b)->cur_y = (y); \
+    BB_SET(b, y, x); \
+    (b)->path[(b)->step] = _pos; \
+    (b)->step_at[_pos] = (b)->step; \
+} while(0)
+
+// 撤销: 清除标记, 回退位置
+#define BOARD_UNDO_MOVE(b, x, y, px, py) do { \
+    BB_CLEAR(b, y, x); \
+    (b)->step_at[POS_IDX(x, y, (b)->N)] = -1; \
+    (b)->step--; \
+    (b)->cur_x = (px); \
+    (b)->cur_y = (py); \
+} while(0)
+
+
+
+// 走法生成 — 展开8方向, 仅填pos (degree/corner_dist由调用方填充)
+#define BOARD_GEN_MOVES(b, cands, count) do { \
+    int _cx = (b)->cur_x, _cy = (b)->cur_y, _N = (b)->N; \
+    int _cnt = 0; \
+    int _nx, _ny; \
+    /* (+1,+2) */ _nx = _cx + 1; _ny = _cy + 2; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (+2,+1) */ _nx = _cx + 2; _ny = _cy + 1; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (+2,-1) */ _nx = _cx + 2; _ny = _cy - 1; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (+1,-2) */ _nx = _cx + 1; _ny = _cy - 2; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (-1,-2) */ _nx = _cx - 1; _ny = _cy - 2; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (-2,-1) */ _nx = _cx - 2; _ny = _cy - 1; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (-2,+1) */ _nx = _cx - 2; _ny = _cy + 1; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    /* (-1,+2) */ _nx = _cx - 1; _ny = _cy + 2; \
+    if (IN_BOUNDS(_nx, _ny, _N) && !BB_VISITED(b, _ny, _nx)) \
+        { (cands)[_cnt].pos = POS_IDX(_nx, _ny, _N); _cnt++; } \
+    (count) = _cnt; \
+} while(0)
+
+// 兼容旧接口的函数声明
 int board_generate_moves(const KnightBoard *board, Candidate *candidates);
 
-// 计算某位置的度数 (后续可能移动数)
-// 借鉴Gomoku: 使用__builtin_popcountll快速统计
+
+// 度数计算 — 使用预拆分的 (row, mask) 邻接数据
+//   避免 % 和 / 运算, 每条邻居检查仅一次位与
+
+#define FAST_DEGREE(b, mt, p) ({ \
+    int _d = 0; \
+    int _c = (mt)->neighbor_count[p]; \
+    const uint64_t *_m = (mt)->neighbor_mask[p]; \
+    const int *_r = (mt)->neighbor_row[p]; \
+    for (int _i = 0; _i < _c; _i++) \
+        if (NEIGHBOR_FREE(b, _r[_i], _m[_i])) _d++; \
+    _d; \
+})
+
+
+// 兼容函数 (供外部调用)
+
+static inline int board_is_valid_unvisited(const KnightBoard *board, int x, int y) {
+    return IN_BOUNDS(x, y, board->N) && !BB_VISITED(board, y, x);
+}
 static inline int board_get_degree(const KnightBoard *board, int x, int y) {
     int deg = 0;
-    for (int i = 0; i < KNIGHT_MOVES; i++) {
-        int nx = x + knight_dx[i];
-        int ny = y + knight_dy[i];
-        if (board_is_valid_unvisited(board, nx, ny)) {
+    for (int i = 0; i < KNIGHT_MOVES; i++)
+        if (board_is_valid_unvisited(board, x + knight_dx[i], y + knight_dy[i]))
             deg++;
-        }
-    }
     return deg;
 }
 
-// ============================================================
-// 预计算走法表 (借鉴Gomoku的bit_move_set查表思想)
-// ============================================================
+
+// 预计算走法表
+
 MoveTable* movetable_create(int N);
 void movetable_free(MoveTable *mt);
 
