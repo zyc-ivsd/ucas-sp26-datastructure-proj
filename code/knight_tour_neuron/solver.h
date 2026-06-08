@@ -23,6 +23,7 @@ typedef struct Neuron {
 
 extern int  successor[BOARD_SIZE * BOARD_SIZE];
 extern int  solver_converged_iter;
+extern int  solver_init_seed;
 
 void solver_init(void);
 void solver_free(void);

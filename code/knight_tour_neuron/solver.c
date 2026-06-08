@@ -14,6 +14,7 @@ static int    g_neuron_count = 0;
 static int    g_succ_seed = -1;
 int           successor[BOARD_SIZE * BOARD_SIZE];
 int           solver_converged_iter = 0;
+int           solver_init_seed = 0;
 
 static const char *FILE_NAMES[BOARD_SIZE] = {"a","b","c","d","e","f","g","h"};
 
@@ -150,7 +151,7 @@ static void initialize(int attempt) {
     if (g_succ_seed >= 0)
         srand((unsigned)g_succ_seed);
     else
-        srand((unsigned)time(NULL) + attempt * 131);
+        srand((unsigned)(time(NULL) + attempt * 131 + solver_init_seed));
     for (int i = 0; i < g_neuron_count; i++) {
         g_nn[i].output = 0;
         g_nn[i].state  = rand() % BOARD_SIZE;
