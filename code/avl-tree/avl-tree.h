@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
-#define MAX_NODE 1000
+#include <ctype.h>
+#include <string.h>
+#define MAX_NODE 100
 #define IMBALANCE_FACTOR 1
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MAX_ROW 100
@@ -29,3 +31,5 @@ void drawTree(AVLNode* root, int row, int left, int right, char res[MAX_ROW][MAX
 void printAVLTree(AVLNode* root);
 void printhints();
 void splitandprint(AVLNode* root, int x);
+void merge(AVLNode** leftTree, AVLNode* rightTree);
+void createAVLTree(AVLNode** root, int arr[], int n);

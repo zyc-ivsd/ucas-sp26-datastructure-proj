@@ -206,6 +206,7 @@ void printhints(){
     printf("F: Find the node with the given data in the AVL tree and print its height.\n");
     printf("P: Print the AVL tree in a structured format.\n");
     printf("S: Split the AVL tree by a given value and print the resulting trees. Then end the program.\n");
+    printf("M: Merge two AVL trees.(will not change the original tree)\n");
     printf("H: Print this help message.\n");
     printf("E: Exit the program.\n");
 }
@@ -222,7 +223,7 @@ void splitandprint(AVLNode* root, int x){
         }
         if(top!=-1){
             current=stack[top--];
-            if(current->data<x){
+            if(current->data<=x){
                 insertNode(&leftTree, current->data);
             }
             else{
@@ -235,4 +236,21 @@ void splitandprint(AVLNode* root, int x){
     printAVLTree(leftTree);
     printf("\n");
     printAVLTree(rightTree);
+}
+void merge(AVLNode** leftTree, AVLNode* rightTree){
+    if(*leftTree == NULL) {
+        *leftTree = rightTree;
+        return;
+    }
+    if(rightTree == NULL) {
+        return;
+    }
+    merge(leftTree, rightTree->left);
+    insertNode(leftTree, rightTree->data);
+    merge(leftTree, rightTree->right);
+}
+void createAVLTree(AVLNode** root, int arr[], int n){
+    for(int i=0; i<n; i++){
+        insertNode(root, arr[i]);
+    }
 }
