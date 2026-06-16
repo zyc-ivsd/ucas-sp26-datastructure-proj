@@ -10,15 +10,7 @@ MoveTable* knight_init(int N) { return movetable_create(N); }
 void knight_cleanup(MoveTable *mt) { movetable_free(mt); }
 
 
-// 比较函数
-
-static int cmp_h1b(const void *a, const void *b) {
-    const Candidate *ca = (const Candidate *)a;
-    const Candidate *cb = (const Candidate *)b;
-    return (ca->degree != cb->degree)
-        ? ca->degree - cb->degree
-        : ca->pos - cb->pos;
-}
+// H2 比较函数: 度数 → 角距离 → 位置索引
 
 static int cmp_h2(const void *a, const void *b) {
     const Candidate *ca = (const Candidate *)a;
@@ -41,15 +33,10 @@ typedef struct {
 #define MAX_BT 5000
 
 // ============================================================
-// 非递归贪心+有限回溯求解
-// 优化点:
-//   - BOARD_GEN_MOVES 宏展开8方向 (无循环开销)
-//   - FAST_DEGREE 宏使用预拆分(row,mask)数据 (无 % / /)
-//   - use_corner 分支外提, 消除循环内条件判断
-//   - BOARD_MAKE_MOVE/BOARD_UNDO_MOVE 宏展开
+// 非递归贪心+有限回溯 — H2 算法
 // ============================================================
 static SolveStats knight_solve_with_backtrack(
-    KnightBoard *b, const MoveTable *mt, int use_corner)
+    KnightBoard *b, const MoveTable *mt)
 {
     SolveStats s;
     memset(&s, 0, sizeof(s));
@@ -68,7 +55,6 @@ static SolveStats knight_solve_with_backtrack(
         BOARD_GEN_MOVES(b, cands, cnt);
 
         if (cnt == 0) {
-            // 死胡同: 回溯
             if (s.backtracks >= MAX_BT) {
                 s.result = RESULT_FAIL_TIMEOUT;
                 s.path_length = b->step + 1;
@@ -108,21 +94,14 @@ static SolveStats knight_solve_with_backtrack(
                 free(bt); return s;
             }
         } else {
-            // --- 评估候选 (分支外提, 避免循环内条件判断) ---
-            if (use_corner) {
-                for (int i = 0; i < cnt; i++) {
-                    cands[i].degree = FAST_DEGREE(b, mt, cands[i].pos);
-                    cands[i].corner_dist = mt->corner_dist[cands[i].pos];
-                }
-                qsort(cands, cnt, sizeof(Candidate), cmp_h2);
-            } else {
-                for (int i = 0; i < cnt; i++) {
-                    cands[i].degree = FAST_DEGREE(b, mt, cands[i].pos);
-                }
-                qsort(cands, cnt, sizeof(Candidate), cmp_h1b);
+            // 评估候选: 度数 + 角距离
+            for (int i = 0; i < cnt; i++) {
+                cands[i].degree = FAST_DEGREE(b, mt, cands[i].pos);
+                cands[i].corner_dist = mt->corner_dist[cands[i].pos];
             }
+            qsort(cands, cnt, sizeof(Candidate), cmp_h2);
 
-            // --- 保存回溯帧 ---
+            // 保存回溯帧
             BtFrame *f = &bt[d];
             memcpy(f->cands, cands, cnt * sizeof(Candidate));
             f->cand_count = cnt;
@@ -131,7 +110,7 @@ static SolveStats knight_solve_with_backtrack(
             f->prev_y = b->cur_y;
             d++;
 
-            // --- 执行最优走法 ---
+            // 执行最优走法
             int bp = cands[0].pos;
             BOARD_MAKE_MOVE(b, POS_X(bp, N), POS_Y(bp, N));
             s.nodes_visited++;
@@ -148,14 +127,8 @@ static SolveStats knight_solve_with_backtrack(
 
 // 公共接口
 
-SolveStats knight_solve_h1b(KnightBoard *b, const MoveTable *mt) {
-    return knight_solve_with_backtrack(b, mt, 0);
-}
 SolveStats knight_solve_h2(KnightBoard *b, const MoveTable *mt) {
-    return knight_solve_with_backtrack(b, mt, 1);
-}
-SolveStats knight_solve(KnightBoard *b, const MoveTable *mt, Algorithm algo) {
-    return knight_solve_with_backtrack(b, mt, (algo == ALGO_H2));
+    return knight_solve_with_backtrack(b, mt);
 }
 
 

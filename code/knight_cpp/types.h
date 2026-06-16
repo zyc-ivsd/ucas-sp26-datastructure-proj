@@ -11,12 +11,12 @@
 #ifdef _MSC_VER    //适配windows + vscode 
 #include <intrin.h>
 #pragma intrinsic(_BitScanForward64)
-#pragma intrinsic(__popcnt64)       // inline:直接展开成指令，避免函数调用开销
+#pragma intrinsic(__popcnt64)       
 static inline int ctz64(uint64_t x) { unsigned long idx; _BitScanForward64(&idx, x); return (int)idx; }
 static inline int popcnt64(uint64_t x) { return (int)__popcnt64(x); }
 #else     // gcc/ clang 
-#define ctz64(x)    __builtin_ctzll(x)     //最低位开始有多少0，即1开始出现的位数，在棋盘快速找到可用位置
-#define popcnt64(x) __builtin_popcountll(x)    // 返回多少位是1 ，便于统计访问和未访问个数
+#define ctz64(x)    __builtin_ctzll(x)     
+#define popcnt64(x) __builtin_popcountll(x)    
 #endif
 
 
@@ -44,16 +44,16 @@ static const int HTry2[8] = { 1,  2, 2, 1,-1,-2, -2, -1};
 #define POS_X(p, N)             ((p) % (N))
 #define POS_Y(p, N)             ((p) / (N))
 
-// 边界检查 (无分支版本)
+// 边界检查
 #define IN_BOUNDS(x, y, N)      ((unsigned int)(x) < (unsigned int)(N) && \
                                   (unsigned int)(y) < (unsigned int)(N))
 
-// 位棋盘操作 — 直接访问 uint64_t 行
+// 位棋盘操作 
 #define BB_VISITED(b, y, x)     (((b)->visited_rows[(y)] >> (x)) & 1ULL)
 #define BB_SET(b, y, x)         ((b)->visited_rows[(y)] |= (1ULL << (x)))
 #define BB_CLEAR(b, y, x)       ((b)->visited_rows[(y)] &= ~(1ULL << (x)))
 
-// 邻居状态检查: 给定行和预计算掩码, 检查该邻居是否未访问
+// 邻居状态检查
 #define NEIGHBOR_FREE(b, row, mask)  (!((b)->visited_rows[(row)] & (mask)))
 
 
@@ -61,11 +61,11 @@ static const int HTry2[8] = { 1,  2, 2, 1,-1,-2, -2, -1};
 
 typedef struct {
     int N;
-    uint64_t *visited_rows;     // N个uint64_t, 每行一个位图
-    int *path;                  // path[step] = 位置索引
-    int *step_at;               // step_at[pos] = 步数, -1=未访问
+    uint64_t *visited_rows;     
+    int *path;                  
+    int *step_at;               
     int cur_x, cur_y;
-    int step;                   // 0-based
+    int step;                   
     int start_x, start_y;
     int total_squares;
 } KnightBoard;
@@ -100,11 +100,6 @@ typedef struct {
     int backtracks;
     long long nodes_visited;
 } SolveStats;
-
-typedef enum {
-    ALGO_H1B = 0,
-    ALGO_H2 = 1,
-} Algorithm;
 
 typedef struct {
     int pos;

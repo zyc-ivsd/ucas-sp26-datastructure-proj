@@ -7,7 +7,7 @@ CXXFLAGS = -Wall -Wextra -O3 -std=c++17
 LDFLAGS  =
 
 TARGET   = knight_tour.exe
-SOURCES  = main.cpp bitboard.cpp knight.cpp visual.cpp
+SOURCES  = main.cpp bitboard.cpp knight.cpp traditional.cpp visual.cpp
 OBJECTS  = $(SOURCES:.cpp=.o)
 
 .PHONY: all clean run test
@@ -36,7 +36,8 @@ clean:
 	rm -f $(OBJECTS) $(TARGET)
 
 # 依赖关系
-main.o: main.cpp types.h bitboard.h knight.h visual.h
+main.o: main.cpp types.h bitboard.h knight.h traditional.h visual.h
 bitboard.o: bitboard.cpp bitboard.h types.h
 knight.o: knight.cpp knight.h types.h bitboard.h
-visual.o: visual.cpp visual.h types.h knight.h
+traditional.o: traditional.cpp traditional.h types.h timer.h
+visual.o: visual.cpp visual.h types.h knight.h traditional.h

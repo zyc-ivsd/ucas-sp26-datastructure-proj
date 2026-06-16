@@ -73,13 +73,10 @@ MoveTable* movetable_create(int N) {
     for (int y = 0; y < N; y++) {
         for (int x = 0; x < N; x++) {
             int pos = POS_IDX(x, y, N);
-
-            // 角距离 (H2平局打破)
             int dx = (x < N - 1 - x) ? x : (N - 1 - x);
             int dy = (y < N - 1 - y) ? y : (N - 1 - y);
             mt->corner_dist[pos] = dx + dy;
 
-            // 统计合法邻居数
             int cnt = 0;
             for (int k = 0; k < KNIGHT_MOVES; k++) {
                 int nx = x + knight_dx[k];
@@ -90,8 +87,7 @@ MoveTable* movetable_create(int N) {
             mt->neighbor_count[pos] = cnt;
             mt->neighbor_mask[pos]  = (uint64_t*)malloc(cnt * sizeof(uint64_t));
             mt->neighbor_row[pos]   = (int*)malloc(cnt * sizeof(int));
-
-            // 填充: 预拆分 (row, 1ULL<<col) 避免热路径中 % 和 /
+            
             int idx = 0;
             for (int k = 0; k < KNIGHT_MOVES; k++) {
                 int nx = x + knight_dx[k];
