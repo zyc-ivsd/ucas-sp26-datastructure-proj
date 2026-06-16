@@ -61,6 +61,8 @@ int main(){
                 AVLNode* rightTree = NULL;
                 createAVLTree(&rightTree, arr2, n2);
                 merge(&leftTree, rightTree);
+                root = leftTree;
+                printf("Merged AVL tree:\n");
                 printAVLTree(leftTree);
                 break;
             case 'P':
